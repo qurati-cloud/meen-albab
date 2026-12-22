@@ -2,7 +2,7 @@ window.ERRS = { login: 'كلمة السر غلط', short: 'كلمة السر ل�
 const app = $('#app'); let X, tab = 'b', open = null, man, q = '', bq = ''; const DAYMS = 864e5;
 const TABS = { b: 'البنايات', ads: 'الإعلانات', c: 'الأرقام العامة', p: 'الدفعات', x: 'كل النصوص', s: 'الإعدادات' };
 const setTok = v => { TOKEN = v; store.set('mb_admin', v); }, setup = (location.hash.match(/setup=([\w-]+)/) || [])[1];
-const top_ = () => `<header class="top"><img src="/logo.webp" alt=""><div><h1>لوحة الإدارة</h1><p class="mut">${h('app_name')}</p></div></header>`;
+const top_ = () => `<header class="top"><img src="/app-icon-192.png" alt=""><div><h1>لوحة الإدارة</h1><p class="mut">${h('app_name')}</p></div></header>`;
 function login() { app.innerHTML = top_() + `<main><form class="card" data-f="${setup ? 'setup' : 'login'}"><h3>${setup ? 'اختار كلمة سر للوحة' : 'فوت على اللوحة'}</h3><input type="text" name="username" value="admin" autocomplete="username" hidden><label>كلمة السر<input type="password" name="password" required minlength="8" autocomplete="${setup ? 'new' : 'current'}-password"></label><button class="full">${setup ? 'حفظ والدخول' : 'دخول'}</button></form></main>`; }
 A.setup = async v => { setTok((await api('admin/setup', { setup, password: v.password })).token); location.href = '/admin'; };
 A.login = async v => { setTok((await api('admin/login', { password: v.password })).token); await go(); };

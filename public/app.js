@@ -3,7 +3,7 @@ const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (S) draw(); });
-const head = (a, b) => `<header class="top"><img src="/logo.webp" alt=""><div><h1>${esc(a)}</h1><p class="mut">${esc(b)}</p></div></header>`;
+const head = (a, b) => `<header class="top"><img src="/app-icon-192.png" alt=""><div><h1>${esc(a)}</h1><p class="mut">${esc(b)}</p></div></header>`;
 const ulink = u => location.origin + '/app#u=' + u;
 // ---- النغمات ----
 let ac, ringT; const wake = () => { try { ac ??= new (window.AudioContext || webkitAudioContext)(); ac.resume(); } catch {} };

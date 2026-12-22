@@ -1,6 +1,6 @@
 const CODE = location.pathname.split('/')[2]; let B, unit, photo = null, timer, last;
 const label = u => u.kind === 'guard' ? t('v_guard') : u.name || t('v_unit', { 'رقم': u.number });
-const paint = (html, sub) => { $('#app').innerHTML = `<header class="top"><img src="/logo.webp" alt=""><div><h1>${esc(B ? B.name : t('app_name'))}</h1><p class="mut">${esc(sub || t('app_name'))}</p></div></header><main>${html}${credit}</main>`; scrollTo(0, 0); };
+const paint = (html, sub) => { $('#app').innerHTML = `<header class="top"><img src="/app-icon-192.png" alt=""><div><h1>${esc(B ? B.name : t('app_name'))}</h1><p class="mut">${esc(sub || t('app_name'))}</p></div></header><main>${html}${credit}</main>`; scrollTo(0, 0); };
 const adBox = () => !B.ad ? '' : `<div class="card row"><div class="g"><span class="tag ad">${h('a_sponsored')}</span> <b>${esc(B.ad.title)}</b><br><span class="mut">${esc(B.ad.body)}</span></div>${B.ad.phone ? `<a class="btn sec sm" href="tel:${esc(B.ad.phone)}">${h('a_call')}</a>` : ''}</div>`;
 const norm = s => String(s).toLowerCase().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064b-\u0652]/g, '').trim();
 function list(q = '') {

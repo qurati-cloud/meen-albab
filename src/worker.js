@@ -327,7 +327,7 @@ export default {
       if (path === '/manifest.webmanifest') {
         const h = url.searchParams.get('h'), nm = await text(d, 'app_name');
         return new Response(JSON.stringify({ id: '/app', name: nm, short_name: nm, lang: 'ar', dir: 'rtl', start_url: '/app' + (h && /^[\w-]{20,60}$/.test(h) ? '?h=' + h : ''), scope: '/', display: 'standalone', background_color: '#0f2563', theme_color: '#12397f',
-          icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
+          icons: [{ src: '/app-icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/app-icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/app-icon-mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
       }
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(req);
       const post = req.method === 'POST';
