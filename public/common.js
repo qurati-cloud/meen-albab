@@ -11,7 +11,7 @@ async function api(path, body, raw) {
   if (raw && r.ok) return r.blob();
   const d = await r.json().catch(() => ({ error: 'err_any' })); if (!r.ok) throw Object.assign(Error(d.error), { status: r.status }); return d;
 }
-async function loadTexts() { try { const r = await api('texts'); Object.assign(TX, r.texts); WHATSAPP = r.whatsapp; } catch {} document.title = t('app_name'); }
+async function loadTexts() { try { const r = await api('texts'); Object.assign(TX, r.texts); WHATSAPP = r.whatsapp; } catch {} document.title = t('app_name'); const s = document.createElement('style'); s.textContent = '.prv::after{content:' + JSON.stringify('· ' + t('pr_link')) + '}'; document.head.append(s); }
 const errText = e => e.status === 429 ? t(window.SLOW || 'v_slow') : t(e.message) || (window.ERRS || {})[e.message] || t('err_any');
 let toastT; function toast(m, isBad) { let e = $('#toast'); if (!e) { e = document.createElement('div'); e.id = 'toast'; e.setAttribute('role', 'status'); document.body.append(e); } e.textContent = m; e.className = isBad ? 'on bad' : 'on'; clearTimeout(toastT); toastT = setTimeout(() => e.className = '', 3200); }
 const wa = (p, m) => 'https://wa.me/' + String(p || '').replace(/\D/g, '') + '?text=' + encodeURIComponent(m);
@@ -20,7 +20,7 @@ async function copyText(s) { try { await navigator.clipboard.writeText(s); } cat
 const dt = ms => new Intl.DateTimeFormat('ar-LB-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
 const tm = ms => new Intl.DateTimeFormat('ar-LB-u-nu-latn', { hour: 'numeric', minute: '2-digit' }).format(ms);
 const floorName = f => f === 0 ? t('v_ground') : t('v_floor', { 'رقم': f });
-const credit = '<p class="credit">Developed by <a href="https://wamdah.ca" target="_blank" rel="noopener">wamdah.ca</a></p>';
+const credit = '<p class="credit"><a href="https://wamdah.ca" target="_blank" rel="noopener"><img src="/wamdah.png" alt="Wamdah" width="34" height="34"></a> <span>Developed by <a href="https://wamdah.ca" target="_blank" rel="noopener">wamdah.ca</a></span> <a href="/privacy" class="prv"></a></p>';
 // كل زر عليه data-a بينادي الدالة A[اسمه]
 const A = {};
 document.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = A[b.dataset.a]; if (!f) return; e.preventDefault(); b.disabled = true; try { await f(b.dataset, b); } catch (x) { console.error(x); toast(errText(x), 1); } finally { b.disabled = false; } });

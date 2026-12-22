@@ -111,7 +111,7 @@ async function visitor(req, d, path, body, ip, ctx, origin) {
       units: us.filter(u => u.show_mode !== 'hidden').map(u => ({ id: u.id, kind: u.kind, floor: u.floor, number: u.number, name: u.show_mode === 'name' ? u.show_name : '', need: !!u.need_photo, on: u.n > 0 })) };
   }
   if (m[2] === '/find') {
-    await limit(d, 'find:' + ip, 20, 600000);
+    await limit(d, 'find:' + ip, 60, 600000);
     const u = await d.one("SELECT id,number,need_photo FROM units WHERE building_id=? AND number=? AND kind='unit'", b.id, str(body.number, 10)) || bad('v_nomatch', 404);
     return { id: u.id, kind: 'unit', number: u.number, name: '', need: !!u.need_photo, on: true };
   }
@@ -128,7 +128,7 @@ async function visitor(req, d, path, body, ip, ctx, origin) {
   if (kind === 'ring' && cfg.f_photo && u.need_photo && !photo) bad('v_photo_need');
   if (!(await d.one('SELECT id FROM devices WHERE unit_id=? AND approved=1 LIMIT 1', u.id))) bad('v_noreach', 409);
   await limit(d, `r1:${ip}:${u.id}`, 3, 60000);
-  await limit(d, 'r2:' + ip, 20, 600000);
+  await limit(d, 'r2:' + ip, 90, 600000); // شبكات الخليوي بتشارك نفس العنوان بين ناس كتير
   await limit(d, 'r3:' + u.id, 12, 600000);
   const token = rnd(), now = Date.now();
   const r = await d.one('INSERT INTO rings(building_id,unit_id,kind,visitor_token,photo,created) VALUES(?,?,?,?,?,?) RETURNING id,unit_id,kind', b.id, u.id, kind, token, photo, now);
@@ -146,15 +146,25 @@ const pubUnit = async (d, u) => u && { id: u.id, kind: u.kind, number: u.number,
 async function resident(req, d, path, body, ip, ctx, origin) {
   const cfg = await settings(d), now = Date.now();
   if (path === '/api/a/invite' || path === '/api/a/join') {
-    await limit(d, 'join:' + ip, 40, 600000);
+    await limit(d, 'join:' + ip, 120, 600000);
     const tok = str(body.token, 60), mgr = body.type === 'm';
     let b, u = null;
     if (mgr) b = await d.one('SELECT * FROM buildings WHERE manager_token=?', tok) || bad('a_badlink', 404);
     else { u = await d.one('SELECT * FROM units WHERE token=?', tok) || bad('a_badlink', 404); b = await d.one('SELECT * FROM buildings WHERE id=?', u.building_id); }
-    if (path.endsWith('invite')) return { building: b.name, unit: u && await unitLabel(d, u) };
-    const name = str(body.name, 40) || bad('a_yourname');
+    const at = (req.headers.get('authorization') || '').replace(/^Bearer /, ''), cur = at ? await d.one('SELECT * FROM devices WHERE token_hash=?', await sha(at)) : null, here = !!cur && cur.building_id === b.id;
+    const same = here && (mgr ? !!cur.manager : cur.unit_id === u.id), merge = here && (mgr || !!cur.manager);
+    if (path.endsWith('invite')) return { building: b.name, unit: u && await unitLabel(d, u), same, merge, known: !!cur };
+    if (same) return { token: at };
+    const owned = async id => !!(await d.one('SELECT id FROM devices WHERE unit_id=? AND approved=1 AND id<>? LIMIT 1', id, cur.id));
+    if (merge) { // نفس التلفون: مسؤول وساكن بنفس الوقت، بلا تسجيل مكرر
+      if (mgr) await d.run('UPDATE devices SET manager=1,approved=1,owner=? WHERE id=?', cur.unit_id && (cur.owner || !(await owned(cur.unit_id))) ? 1 : 0, cur.id);
+      else await d.run('UPDATE devices SET unit_id=?,owner=? WHERE id=?', u.id, await owned(u.id) ? 0 : 1, cur.id);
+      return { token: at };
+    }
+    const name = str(body.name, 40) || cur && cur.name || bad('a_yourname');
     if (!mgr && (await d.one('SELECT COUNT(*) AS n FROM devices WHERE unit_id=?', u.id)).n >= 12) bad('err_any', 409);
     const first = !mgr && !(await d.one('SELECT id FROM devices WHERE unit_id=? AND approved=1 LIMIT 1', u.id));
+    if (cur) await d.run('DELETE FROM devices WHERE id=?', cur.id); // انتقل لشقة تانية
     const t = rnd(), h = rnd();
     await d.run('INSERT INTO devices(building_id,unit_id,manager,owner,approved,name,token_hash,handoff_hash,created) VALUES(?,?,?,?,?,?,?,?,?)', b.id, u && u.id, mgr ? 1 : 0, first ? 1 : 0, mgr ? 1 : 0, name, await sha(t), await sha(h), now);
     if (!mgr) {
@@ -410,7 +420,15 @@ async function admin(req, d, path, body, ip, ctx, origin) {
     open: await d.all(PAYQ + ' WHERE p.agent_id IS NOT NULL AND p.received=0 ORDER BY p.id DESC LIMIT 500') };
 }
 
-const PAGES = [[/^\/$/, '/index.html'], [/^\/b\/[a-z0-9]{8}$/, '/visitor.html'], [/^\/app$/, '/app.html'], [/^\/admin$/, '/admin.html'], [/^\/agent$/, '/agent.html']];
+// مرة كل يوم حوالي 10 الصبح ببيروت: قبل أسبوع، قبل يوم، ويوم اللي خلص
+async function renewals(d, now, origin) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Beirut' }).formatToParts(new Date(now)).map(x => [x.type, x.value])), today = `${p.year}-${p.month}-${p.day}`;
+  if (+p.hour < 10) return;
+  if (!(await d.run("INSERT INTO settings(key,value) VALUES('remind_day',?1) ON CONFLICT(key) DO UPDATE SET value=?1 WHERE value<>?1", today)).meta.changes) return;
+  for (const [from, to, k] of [[6, 7, 'n_week'], [0, 1, 'n_day'], [-1, 0, 'n_end']]) for (const b of await d.all('SELECT name,agent_id FROM buildings WHERE active=1 AND paid_until>? AND paid_until<=? LIMIT 10', now + from * DAY, now + to * DAY))
+    for (const who of new Set([0, b.agent_id || 0])) await tell(d, who, await text(d, k, { 'البناية': b.name }), await text(d, 'n_renew_b'), origin);
+}
+const PAGES = [[/^\/$/, '/index.html'], [/^\/b\/[a-z0-9]{8}$/, '/visitor.html'], [/^\/app$/, '/app.html'], [/^\/admin$/, '/admin.html'], [/^\/agent$/, '/agent.html'], [/^\/privacy$/, '/privacy.html']];
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname, d = db(env);
@@ -446,8 +464,9 @@ export default {
       console.error(e.stack || e); return json({ error: 'err_any' }, 500);
     }
   },
-  async scheduled(_e, env) {
+  async scheduled(_e, env, ctx) {
     const d = db(env), cfg = await settings(d), now = Date.now();
     await d.batch([['UPDATE rings SET photo=NULL WHERE photo IS NOT NULL AND created<?', now - cfg.photo_hours * 3600000], ['DELETE FROM rings WHERE created<?', now - DAY], ['DELETE FROM hits WHERE reset<?', now], ['DELETE FROM admin_sessions WHERE expires<?', now], ['DELETE FROM agent_sessions WHERE expires<?', now]]);
+    await renewals(d, now, env.ORIGIN || 'https://bab.wamdah.ca').catch(e => console.error(e.stack || e));
   },
 };

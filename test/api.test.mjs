@@ -75,6 +75,16 @@ await call('admin/assign', { id: gb.id, agent: hd.id }, adm); assert.equal((awai
 await call('a/m/resetunit', { id: u5.id }, mgr); assert.equal((await call('a/state', null, T)).s, 401); assert.equal((await call('a/invite', { type: 'u', token: u5.token })).s, 404);
 // تغيير المسؤول
 await call('admin/newmanager', { id: b.id }, adm); assert.equal((await call('a/m/list', {}, mgr)).s, 401);
+// نفس التلفون بيفتح الرابط مرة تانية: ما في تسجيل مكرر
+{ ip = '7.7.7.7'; const nb = (await call('admin/building', { name: 'تكرار', months: 1, price: 1, trial: 30 }, adm)).buildings[0], nU = async () => (await call('admin/m/list', { building: nb.id }, adm)); await call('admin/m/generate', { building: nb.id, floors: 1, per: 3 }, adm); const [x1, x2] = (await nU()).units;
+const jm = (await call('a/join', { type: 'm', token: nb.manager_token, name: 'م' })).token; assert.equal((await call('a/invite', { type: 'm', token: nb.manager_token }, jm)).same, true); assert.equal((await call('a/join', { type: 'm', token: nb.manager_token }, jm)).token, jm);
+assert.equal((await call('a/join', { type: 'u', token: x1.token }, jm)).token, jm); let q = await call('a/state', null, jm); assert(q.manager && q.owner && q.unit.number === '1'); assert.equal((await nU()).devices.length, 1);
+const jr = (await call('a/join', { type: 'u', token: x2.token, name: 'س' })).token; assert.equal((await call('a/join', { type: 'u', token: x2.token }, jr)).token, jr); assert.equal((await nU()).devices.length, 2);
+assert.equal((await call('a/join', { type: 'm', token: nb.manager_token }, jr)).token, jr); q = await call('a/state', null, jr); assert(q.manager && q.owner && q.unit.number === '2'); assert.equal((await nU()).devices.length, 2);
+const js = (await call('a/join', { type: 'u', token: x1.token, name: 'ز' })).token, js2 = (await call('a/join', { type: 'u', token: x2.token }, js)).token; assert.notEqual(js, js2); assert.equal((await call('a/state', null, js)).s, 401); assert.equal((await nU()).devices.length, 3); assert.equal((await call('a/state', null, js2)).approved, false, 'الانتقال لشقة تانية بدو موافقة');
+// تذكير التجديد: مرة وحدة باليوم
+await call('admin/push', { sub }, adm); env.raw.prepare('UPDATE buildings SET paid_until=? WHERE id=?').run(Date.now() + 6.5 * 864e5, nb.id); const now0 = Date.now, at = Date.UTC(2026, 11, 22, 9); env.raw.prepare('UPDATE buildings SET paid_until=? WHERE id=?').run(at + 6.5 * 864e5, nb.id); Date.now = () => at; const n0 = pushed.length; await worker.scheduled({}, env); await worker.scheduled({}, env); Date.now = () => at + 864e5; await worker.scheduled({}, env); Date.now = now0;
+const w = pushed.slice(n0).filter(x => x.title.includes('تكرار')); assert.equal(w.length, 1); assert(w[0].title.includes('أسبوع')); await call('admin/delbuilding', { id: nb.id }, adm); }
 // التنضيف
 env.raw.exec('UPDATE rings SET created=0'); await worker.scheduled({}, env); assert.equal(env.raw.prepare('SELECT COUNT(*) n FROM rings').get().n, 0);
 await call('admin/delbuilding', { id: b.id }, adm); assert.equal((await call('v/' + b.code)).s, 404); assert.equal(env.raw.prepare('SELECT COUNT(*) n FROM units WHERE building_id=?').get(b.id).n, 0);

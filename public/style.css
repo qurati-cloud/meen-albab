@@ -30,3 +30,4 @@ details>summary{cursor:pointer;font-weight:700;padding:6px 0;min-height:44px;dis
 .top img{width:64px;height:64px}.top h1{font-size:25px}.top .mut{color:#fff;font-size:17px;font-weight:600;overflow-wrap:anywhere}
 .hero h1{font-size:32px}.hero .mut{color:var(--ink);font-size:20px;font-weight:600}.hero p{font-size:18px}
 .admin .top{background:linear-gradient(200deg,#b03a28,#7a1f1f 60%,#3d0f16)}.team .top{background:linear-gradient(200deg,#127a5d,#0c5a45 60%,#062f27)}
+.credit{display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap}.credit img{border-radius:9px;display:block}

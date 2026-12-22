@@ -16,14 +16,16 @@ function ringLoop(on) { if (!on) return stopRing(); if (ringT) return; const f =
 // ---- الدخول ----
 function readLink(s) { const m = String(s).match(/[#&?]([um])=([\w-]{10,60})/); return m && { type: m[1], token: m[2] }; }
 A.paste = v => { const l = readLink(v.link); if (!l) return toast(t('a_badlink'), 1); history.replaceState(null, '', '/app#' + l.type + '=' + l.token); return start(); };
-A.join = async v => { const r = await api('a/join', { ...invite, name: v.name }); setTok(r.token); store.set('mb_h', r.handoff); history.replaceState(null, '', '/app'); await boot(); };
+A.join = async v => { const r = await api('a/join', { ...invite, name: v.name }); setTok(r.token); if (r.handoff) store.set('mb_h', r.handoff); history.replaceState(null, '', '/app'); await boot(); };
 const setTok = x => { TOKEN = x; store.set('mb_t', x); };
 async function start() {
   invite = readLink(location.hash); TOKEN = store.get('mb_t'); const ho = new URLSearchParams(location.search).get('h');
   if (!TOKEN && ho) { try { setTok((await api('a/handoff', { handoff: ho })).token); } catch {} }
   if (TOKEN && !invite) return boot();
   if (!invite) { app.innerHTML = head(t('app_name'), t('app_tag')) + `<main><div class="card"><p>${h('a_nolink')}</p><form data-f="paste"><label>${h('a_nolink_field')}<input name="link" dir="ltr" required></label><button class="full">${h('a_open')}</button></form></div>${credit}</main>`; return; }
-  try { const i = await api('a/invite', invite); app.innerHTML = head(t('app_name'), i.building) + `<main><div class="card"><h3>${invite.type === 'm' ? h('a_welcome_m', { 'البناية': i.building }) : h('a_welcome', { 'الشقة': i.unit, 'البناية': i.building })}</h3><form data-f="join"><label>${h('a_yourname')}<input name="name" maxlength="40" required autocomplete="name"></label><button class="full">${h('a_join')}</button></form></div>${credit}</main>`; }
+  try { const i = await api('a/invite', invite);
+    if (i.same || i.merge || (i.known && confirm(t('a_switch', { 'المكان': [i.unit, i.building].filter(Boolean).join('، ') })))) return await A.join({});
+    if (i.known) { history.replaceState(null, '', '/app'); return boot(); } app.innerHTML = head(t('app_name'), i.building) + `<main><div class="card"><h3>${invite.type === 'm' ? h('a_welcome_m', { 'البناية': i.building }) : h('a_welcome', { 'الشقة': i.unit, 'البناية': i.building })}</h3><form data-f="join"><label>${h('a_yourname')}<input name="name" maxlength="40" required autocomplete="name"></label><button class="full">${h('a_join')}</button></form></div>${credit}</main>`; }
   catch (e) { app.innerHTML = head(t('app_name'), '') + `<main><div class="card state"><strong>${esc(errText(e))}</strong></div>${credit}</main>`; }
 }
 async function boot() {

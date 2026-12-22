@@ -1,0 +1,1 @@
+loadTexts().then(() => { $('#app').innerHTML = `<header class="top"><img src="/app-icon-192.png" alt=""><div><h1>${h('pr_title')}</h1><p class="mut">${h('app_name')}</p></div></header><main><div class="card">${h('pr_body')}</div>${credit}</main>`; });
