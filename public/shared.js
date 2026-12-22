@@ -26,3 +26,5 @@ A.inst = async () => { deferred.prompt(); await deferred.userChoice; deferred = 
 const keepPush = () => { if (canPush && Notification.permission === 'granted' && store.get('mb_p_' + BASE)) pushSub().catch(console.error); };
 // إشعار وصل والصفحة مفتوحة: منحدّث الأرقام إذا ما في كتابة أو تفاصيل مفتوحة
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data.t === 'money' && TOKEN && X && !open && !document.activeElement?.matches('input,textarea,select')) go().catch(console.error); });
+// كبسة عاللوغو: رجوع لأول صفحة مع تحديث الأرقام
+A.home = async () => { if (!TOKEN || !X) return; open = null; tab = 'b'; await go(); scrollTo(0, 0); };

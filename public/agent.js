@@ -1,6 +1,6 @@
 const app = $('#app'); let tab = 'b'; BASE = 'g/'; window.SLOW = 'err_slow';
 const setTok = v => { TOKEN = v; store.set('mb_agent', v); }, setup = (location.hash.match(/s=([\w-]+)/) || [])[1];
-const top_ = () => `<header class="top"><img src="/team-icon-192.png" alt=""><div><h1>${X ? esc(X.me.name) : h('g_title')}</h1><p class="mut">${h(X ? 'g_title' : 'app_name')}</p></div></header>`;
+const top_ = () => `<header class="top"><button class="lg" data-a="home" aria-label="${h('go_home')}"><img src="/team-icon-192.png" alt=""></button><div><h1>${X ? esc(X.me.name) : h('g_title')}</h1><p class="mut">${h(X ? 'g_title' : 'app_name')}</p></div></header>`;
 function login() { X = null; open = null; app.innerHTML = top_() + `<main><form class="card" data-f="${setup ? 'setup' : 'login'}"><h3>${h(setup ? 'g_new' : 'g_login')}</h3>${setup ? '' : `<label>${h('g_phone')}<input name="phone" type="tel" dir="ltr" required autocomplete="username"></label>`}<label>${h('g_pass')}<input type="password" name="password" required minlength="6" autocomplete="${setup ? 'new' : 'current'}-password"></label><button class="full">${h(setup ? 'g_newbtn' : 'g_enter')}</button></form>${credit}</main>`; }
 A.setup = async v => { setTok((await api('g/setup', { setup, password: v.password })).token); location.href = '/agent'; };
 A.login = async v => { setTok((await api('g/login', v)).token); await go(); };
