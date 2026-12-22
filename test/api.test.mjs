@@ -19,10 +19,11 @@ const b = await mk('بناية النور'), b2 = await mk('بناية تاني�
 const mgr = (await call('a/join', { type: 'm', token: b.manager_token, name: 'سامر' })).token; let M = await call('a/m/generate', { floors: 3, per: 2 }, mgr); assert.equal(M.units.length, 6);
 assert.equal((await call('a/m/addunit', { number: '3' }, mgr)).s, 409); M = await call('a/m/addunit', { kind: 'guard' }, mgr); assert.equal(M.units.length, 7);
 const u5 = M.units.find(u => u.number === '5'), u6 = M.units.find(u => u.number === '6');
+assert.equal((await call('a/m/rename', { name: 'بناية الورد' }, mgr)).name, 'بناية الورد'); assert.equal((await call('a/m/rename', { name: ' ' }, mgr)).s, 400); assert.equal((await call('admin/m/rename', { building: b.id, name: 'بناية النور' }, adm)).name, 'بناية النور'); assert.equal((await call('v/' + b.code)).name, 'بناية النور');
 // ساكن
 const r1 = (await call('a/join', { type: 'u', token: u5.token, name: 'علي' })), t1 = r1.token; assert.equal((await call('a/state', null, t1)).approved, false); assert.equal((await call('a/rings', null, t1)).s, 403, 'قبل الموافقة ممنوع'); assert.equal((await call('a/state', null, t1)).unitToken, null);
 assert.equal((await call(`v/${b.code}/ring`, { unit: u5.id })).s, 409); M = await call('a/m/list', {}, mgr); await call('a/m/device', { id: M.devices.find(x => !x.approved).id, approve: 1 }, mgr); assert.equal((await call('a/state', null, t1)).owner, true);
-assert.equal((await call('a/m/list', {}, t1)).s, 403, 'الساكن مش مسؤول'); assert.equal((await call('a/push', { sub: { endpoint: 'https://evil.com', keys: {} } }, t1)).s, 400); await call('a/push', { sub }, t1);
+assert.equal((await call('a/m/list', {}, t1)).s, 403, 'الساكن مش مسؤول'); assert.equal((await call('a/m/rename', { name: 'x' }, t1)).s, 403); assert.equal((await call('a/push', { sub: { endpoint: 'https://evil.com', keys: {} } }, t1)).s, 400); await call('a/push', { sub }, t1);
 // تاني تلفون بنفس البيت: موافقة صاحب الشقة
 const t2 = (await call('a/join', { type: 'u', token: u5.token, name: 'مريم' })).token; assert.equal(pushed.at(-1).t, 'info'); let F = await call('a/family', {}, t1); const mar = F.devices.find(x => x.name === 'مريم'); assert.equal((await call('a/family', { id: mar.id, approve: 1 }, t2)).s, 403); await call('a/family', { id: mar.id, approve: 1 }, t1); assert.equal((await call('a/state', null, t2)).approved, true);
 // آيفون: نقل الجلسة مرة وحدة

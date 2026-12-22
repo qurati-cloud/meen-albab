@@ -247,7 +247,8 @@ async function manage(d, b, op, body, ctx, origin, x) {
     const t = str(body.body, 400) || bad('err_any');
     await d.run('INSERT INTO notices(building_id,body,created) VALUES(?,?,?)', b.id, t, Date.now());
     ctx.waitUntil((async () => pushTo(d, (await d.all('SELECT * FROM devices WHERE building_id=? AND approved=1 LIMIT 45', b.id)).filter(y => !isQuiet(y)), { t: 'info', title: await text(d, 'p_notice'), body: t.slice(0, 200) }, origin))());
-  } else if (op === 'delnotice') await d.run('DELETE FROM notices WHERE id=? AND building_id=?', int(body.id, 0, 1e12), b.id);
+  } else if (op === 'rename') { b.name = str(body.name, 80) || bad('m_name'); await d.run('UPDATE buildings SET name=? WHERE id=?', b.name, b.id); }
+  else if (op === 'delnotice') await d.run('DELETE FROM notices WHERE id=? AND building_id=?', int(body.id, 0, 1e12), b.id);
   else if (op === 'contact') await d.run('INSERT INTO contacts(building_id,name,phone) VALUES(?,?,?)', b.id, str(body.name, 60) || bad('m_c_name'), phone(body.phone) || bad('m_c_phone'));
   else if (op === 'delcontact') await d.run('DELETE FROM contacts WHERE id=? AND building_id=?', int(body.id, 0, 1e12), b.id);
   else if (op !== 'list') bad('not found', 404);

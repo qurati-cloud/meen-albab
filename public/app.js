@@ -80,7 +80,7 @@ A.famok = async d => { fam = (await api('a/family', { id: +d.id, approve: 1 })).
 A.invite = () => openWa('', t('s_invite_msg', { 'الشقة': S.unit.label, 'الرابط': ulink(S.unitToken) }));
 A.leave = async () => { if (!confirm(t('s_leave') + '؟')) return; await api('a/leave', {}); setTok(null); store.set('mb_h', null); S = null; clearTimeout(lp); stopRing(); location.href = '/app'; };
 // ---- إدارة البناية ----
-window.manageCall = async (op, b) => { man = await api('a/m/' + op, b || {}); drawTab(); };
+window.manageCall = async (op, b) => { man = await api('a/m/' + op, b || {}); if (op === 'rename') { S.building = man.name; draw(); toast(t('saved')); } else drawTab(); };
 const vManage = () => `<p class="mut">${h('m_sub', { 'تاريخ': dt(S.paid_until) })}</p>` + manageView(man, S.unit);
 A.mlive = async d => { await api('a/m/live', { id: +d.id }); await refresh(); };
 (async () => { navigator.serviceWorker?.register('/sw.js').catch(console.error); addEventListener('hashchange', start); await loadTexts(); await start(); })();
