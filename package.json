@@ -1,0 +1,12 @@
+{
+  "name": "meen-albab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/api.test.mjs",
+    "dev": "node test/server.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "4.171.0" },
+  "engines": { "node": ">=22.13.0" }
+}
