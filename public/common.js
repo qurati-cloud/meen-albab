@@ -11,7 +11,7 @@ async function api(path, body, raw) {
   if (raw && r.ok) return r.blob();
   const d = await r.json().catch(() => ({ error: 'err_any' })); if (!r.ok) throw Object.assign(Error(d.error), { status: r.status }); return d;
 }
-async function loadTexts() { try { const r = await api('texts'); Object.assign(TX, r.texts); WHATSAPP = r.whatsapp; } catch {} document.title = t('app_name'); const s = document.createElement('style'); s.textContent = '.prv::after{content:' + JSON.stringify('· ' + t('pr_link')) + '}'; document.head.append(s); }
+async function loadTexts() { try { const r = await api('texts'); Object.assign(TX, r.texts); WHATSAPP = r.whatsapp; } catch {} document.title = t('app_name'); const s = document.createElement('style'); s.textContent = '.prv::after{content:' + JSON.stringify(t('pr_link')) + '}'; document.head.append(s); }
 const errText = e => e.status === 429 ? t(window.SLOW || 'v_slow') : t(e.message) || (window.ERRS || {})[e.message] || t('err_any');
 let toastT; function toast(m, isBad) { let e = $('#toast'); if (!e) { e = document.createElement('div'); e.id = 'toast'; e.setAttribute('role', 'status'); document.body.append(e); } e.textContent = m; e.className = isBad ? 'on bad' : 'on'; clearTimeout(toastT); toastT = setTimeout(() => e.className = '', 3200); }
 const wa = (p, m) => 'https://wa.me/' + String(p || '').replace(/\D/g, '') + '?text=' + encodeURIComponent(m);
