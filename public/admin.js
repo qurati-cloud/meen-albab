@@ -2,14 +2,14 @@ window.ERRS = { login: 'كلمة السر غلط', short: 'كلمة السر ل�
 const app = $('#app'); BASE = 'admin/'; let tab = 'b', q = '', bq = '';
 const TABS = { b: 'البنايات', p: 'الدفعات', g: 'المندوبين', j: 'الجردة', ads: 'الإعلانات', c: 'الأرقام العامة', x: 'كل النصوص', s: 'الإعدادات' };
 const setTok = v => { TOKEN = v; store.set('mb_admin', v); }, setup = (location.hash.match(/setup=([\w-]+)/) || [])[1];
-const top_ = () => `<header class="top"><img src="/app-icon-192.png" alt=""><div><h1>لوحة الإدارة</h1><p class="mut">${h('app_name')}</p></div></header>`;
+const top_ = () => `<header class="top"><img src="/admin-icon-192.png" alt=""><div><h1>لوحة الإدارة</h1><p class="mut">${h('app_name')}</p></div></header>`;
 function login() { app.innerHTML = top_() + `<main><form class="card" data-f="${setup ? 'setup' : 'login'}"><h3>${setup ? 'اختار كلمة سر للوحة' : 'فوت على اللوحة'}</h3><input type="text" name="username" value="admin" autocomplete="username" hidden><label>كلمة السر<input type="password" name="password" required minlength="8" autocomplete="${setup ? 'new' : 'current'}-password"></label><button class="full">${setup ? 'حفظ والدخول' : 'دخول'}</button></form></main>`; }
 A.setup = async v => { setTok((await api('admin/setup', { setup, password: v.password })).token); location.href = '/admin'; };
 A.login = async v => { setTok((await api('admin/login', { password: v.password })).token); await go(); };
 async function call(op, b = {}) { try { X = await api('admin/' + op, b); } catch (e) { if (e.status === 401) { setTok(null); login(); } throw e; } Object.assign(TX, X.texts); return X; }
 const go = async () => { await call('all'); if (tab === 'j') await loadStock(); draw(); keepPush(); };
 const act = async (op, b, m = 'انحفظ') => { await call(op, b); draw(); toast(m); };
-function draw() { app.innerHTML = top_() + `<nav>${Object.entries(TABS).map(([k, v]) => `<button data-a="tab" data-t="${k}" class="${k === tab ? 'on' : ''}">${v}</button>`).join('')}</nav><main class="wide">${{ b: open ? vB1 : vB, ads: vAds, c: vC, p: vP, g: vG, j: vJ, x: vX, s: vS }[tab]()}${credit}</main>`;
+function draw() { app.innerHTML = top_() + `<nav>${Object.entries(TABS).map(([k, v]) => `<button data-a="tab" data-t="${k}" class="${k === tab ? 'on' : ''}">${v}</button>`).join('')}</nav><main class="wide">${open ? '' : instCard()}${{ b: open ? vB1 : vB, ads: vAds, c: vC, p: vP, g: vG, j: vJ, x: vX, s: vS }[tab]()}${credit}</main>`;
   { const n = $('nav .on'); n.parentNode.scrollLeft += n.getBoundingClientRect().left + n.offsetWidth / 2 - innerWidth / 2; } if ($('#bq')) $('#bq').oninput = e => { bq = e.target.value; $('#bl').innerHTML = bList(); }; if ($('#tq')) $('#tq').oninput = e => { q = e.target.value; $('#tl').innerHTML = tList(); }; }
 A.tab = async d => { if (d.t === 'j') await loadStock(); tab = d.t; open = null; draw(); scrollTo(0, 0); };
 const bForm = b => `<div class="grid">${inp('اسم البناية', 'name', b.name, 'required maxlength="80"')}${inp('المنطقة', 'area', b.area, 'maxlength="60"')}${inp('واتساب المسؤول (مع رمز البلد)', 'phone', b.phone, 'type="tel" dir="ltr"')}</div>${pick('months', b.months)}${amt('السعر عن هالمدة ($)', 'price', b.price, b.months)}<label>ملاحظات (إلك بس)<textarea name="notes" maxlength="500">${esc(b.notes)}</textarea></label>`;

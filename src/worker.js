@@ -423,9 +423,9 @@ export default {
         return new Response(r.body, { status: r.status, headers: h });
       }
       if (path === '/manifest.webmanifest') {
-        const h = url.searchParams.get('h'), pg = ['admin', 'agent'].includes(url.searchParams.get('p')) ? '/' + url.searchParams.get('p') : '/app', nm = await text(d, { '/admin': 'pwa_admin', '/agent': 'pwa_agent' }[pg] || 'app_name');
-        return new Response(JSON.stringify({ id: pg, name: nm, short_name: nm, lang: 'ar', dir: 'rtl', start_url: pg + (h && /^[\w-]{20,60}$/.test(h) ? '?h=' + h : ''), scope: pg, display: 'standalone', background_color: '#0f2563', theme_color: '#12397f',
-          icons: [{ src: '/app-icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/app-icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/app-icon-mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
+        const h = url.searchParams.get('h'), pg = ['admin', 'agent'].includes(url.searchParams.get('p')) ? '/' + url.searchParams.get('p') : '/app', nm = await text(d, { '/admin': 'pwa_admin', '/agent': 'pwa_agent' }[pg] || 'app_name'), ic = { '/admin': 'admin', '/agent': 'team' }[pg] || 'app', full = pg === '/app' ? nm : nm + ' · ' + await text(d, 'app_name');
+        return new Response(JSON.stringify({ id: pg, name: full, short_name: nm, lang: 'ar', dir: 'rtl', start_url: pg + (h && /^[\w-]{20,60}$/.test(h) ? '?h=' + h : ''), scope: pg, display: 'standalone', background_color: { admin: '#3d0f16', team: '#062f27', app: '#0f2563' }[ic], theme_color: { admin: '#7a1f1f', team: '#0c5a45', app: '#12397f' }[ic],
+          icons: [{ src: `/${ic}-icon-192.png`, sizes: '192x192', type: 'image/png' }, { src: `/${ic}-icon-512.png`, sizes: '512x512', type: 'image/png' }, { src: `/${ic}-icon-mask.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
       }
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(req);
       const post = req.method === 'POST';
