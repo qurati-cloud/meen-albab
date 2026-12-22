@@ -2,7 +2,7 @@ import '../public/texts.js';
 import { b64u, unb64u, newVapid, sendPush, goodEndpoint } from './push.js';
 
 const DAY = 86400000, te = new TextEncoder();
-const DEFAULTS = { whatsapp: '', ring_seconds: 40, photo_hours: 24, grace_days: 7, def_price: 5, def_months: 1, trial_days: 30,
+const DEFAULTS = { whatsapp: '', ring_seconds: 40, photo_hours: 24, grace_days: 7, def_price: 5, def_months: 1, trial_days: 30, agent_pct: 0, f_agent_price: 0,
   f_photo: 1, f_parcel: 1, f_notices: 1, f_contacts: 1, f_ads: 1 };
 const REPLIES = ['coming', 'up', 'guard', 'away', 'who', 'ok'];
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -58,12 +58,12 @@ function isQuiet(x) {
   const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Beirut' }).format(new Date()));
   return x.quiet_from < x.quiet_to ? h >= x.quiet_from && h < x.quiet_to : h >= x.quiet_from || h < x.quiet_to;
 }
-async function pushTo(d, devices, data, origin) {
+async function pushTo(d, devices, data, origin, table = 'devices') {
   const list = devices.filter(x => x.push); if (!list.length) return;
   const v = await vapid(d);
   await Promise.all(list.map(async x => { try {
     const s = await sendPush(JSON.parse(x.push), data, v, origin);
-    if (s === 404 || s === 410) await d.run('UPDATE devices SET push=NULL WHERE id=?', x.id);
+    if (s === 404 || s === 410) await d.run(table === 'devices' ? 'UPDATE devices SET push=NULL WHERE id=?' : 'DELETE FROM push_subs WHERE id=?', x.id);
     else if (s >= 400) console.log('push', s);
   } catch (e) { console.log('push', e.message); } }));
 }
@@ -258,6 +258,80 @@ async function manage(d, b, op, body, ctx, origin, x) {
     notices: await d.all('SELECT id,body,created FROM notices WHERE building_id=? ORDER BY id DESC LIMIT 30', b.id), contacts: await d.all('SELECT id,name,phone FROM contacts WHERE building_id=?', b.id) };
 }
 
+// ---------- الدفعات والمندوبين ----------
+const r2 = x => Math.round(x * 100) / 100;
+const cleanSub = s => { if (!s || !goodEndpoint(s.endpoint) || !s.keys) bad('err_any'); return JSON.stringify({ endpoint: str(s.endpoint, 1000), keys: { p256dh: str(s.keys.p256dh, 200), auth: str(s.keys.auth, 100) } }); };
+// agent=0 يعني الأدمن
+const saveSub = (d, agent, sub) => { const s = cleanSub(sub), e = JSON.parse(s).endpoint; return d.batch([['DELETE FROM push_subs WHERE agent_id=? AND endpoint=?', agent, e], ['INSERT INTO push_subs(agent_id,endpoint,push) VALUES(?,?,?)', agent, e, s]]); };
+const tell = async (d, agent, title, body, origin) => pushTo(d, await d.all('SELECT id,push FROM push_subs WHERE agent_id=? ORDER BY id DESC LIMIT 10', agent), { t: 'money', id: rnd(6), title, body, url: agent ? '/agent' : '/admin' }, origin, 'push_subs');
+async function doPay(d, b, amount, months, agent) {
+  const now = Date.now(), t = new Date(Math.max(now, b.paid_until)), day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + months); t.setUTCDate(Math.min(day, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate()));
+  await d.batch([['INSERT INTO payments(building_id,amount,months,created,agent_id,commission,received,prev_until,bname) VALUES(?,?,?,?,?,?,?,?,?)', b.id, amount, months, now, agent ? agent.id : null, agent ? r2(amount * agent.pct / 100) : 0, agent ? 0 : now, b.paid_until, b.name],
+    [agent ? 'UPDATE buildings SET paid_until=? WHERE id=?' : 'UPDATE buildings SET paid_until=?,active=1 WHERE id=?', t.getTime(), b.id]]);
+}
+const newManager = (d, id) => d.batch([['UPDATE buildings SET manager_token=? WHERE id=?', rnd(18), id], ['DELETE FROM devices WHERE building_id=? AND manager=1 AND unit_id IS NULL', id], ['UPDATE devices SET manager=0 WHERE building_id=?', id]]);
+const PAYQ = "SELECT p.id,p.building_id,p.amount,p.months,p.created,p.agent_id,p.commission,p.received,COALESCE(b.name,p.bname) AS name,a.name AS agent FROM payments p LEFT JOIN buildings b ON b.id=p.building_id LEFT JOIN agents a ON a.id=p.agent_id";
+const BLDCOLS = 'b.id,b.code,b.name,b.area,b.phone,b.manager_token,b.active,b.price,b.months,b.paid_until,b.created,b.agent_id';
+const BLDCOUNT = '(SELECT COUNT(*) FROM units u WHERE u.building_id=b.id) AS units,(SELECT COUNT(*) FROM devices x WHERE x.building_id=b.id AND x.approved=1) AS devices,(SELECT COUNT(*) FROM rings r WHERE r.building_id=b.id AND r.created>?) AS rings';
+const pkey = p => phone(p).replace(/\D/g, '').slice(-7);
+
+async function agent(req, d, path, body, ip, ctx, origin) {
+  const op = path.slice('/api/g/'.length), now = Date.now();
+  const session = async id => { const t = rnd(); await d.run('INSERT INTO agent_sessions(token_hash,agent_id,expires) VALUES(?,?,?)', await sha(t), id, now + 60 * DAY); return { token: t }; };
+  if (op === 'setup') {
+    await limit(d, 'ag:' + ip, 10, 900000);
+    const a = await d.one('SELECT id FROM agents WHERE setup_hash=? AND setup_until>? AND active=1', await sha(str(body.setup, 80)), now) || bad('a_badlink', 403);
+    const p = String(body.password || ''); if (p.length < 6 || p.length > 200) bad('g_short'); const s = rnd(16);
+    await d.batch([['UPDATE agents SET pass=?,setup_hash=NULL WHERE id=?', s + '.' + await passHash(p, s), a.id], ['DELETE FROM agent_sessions WHERE agent_id=?', a.id]]);
+    return session(a.id);
+  }
+  if (op === 'login') {
+    const k = pkey(body.phone); await limit(d, 'ag:' + ip, 10, 900000); await limit(d, 'agp:' + k, 10, 900000);
+    const a = await d.one('SELECT id,pass FROM agents WHERE pkey=? AND active=1', k); const [s, h] = (a && a.pass || rnd(16) + '.x').split('.');
+    if (await sha(await passHash(String(body.password || '').slice(0, 200), s)) !== await sha(h)) bad('g_badlogin', 403);
+    return session(a.id);
+  }
+  const tok = (req.headers.get('authorization') || '').replace(/^Bearer /, ''), th = await sha(tok);
+  const a = tok && await d.one('SELECT a.* FROM agent_sessions s JOIN agents a ON a.id=s.agent_id WHERE s.token_hash=? AND s.expires>? AND a.active=1', th, now) || bad('auth', 401);
+  if (op === 'logout') { await d.run('DELETE FROM agent_sessions WHERE token_hash=?', th); return { ok: 1 }; }
+  if (op === 'push') { await saveSub(d, a.id, body.sub); return { ok: 1 }; }
+  const cfg = await settings(d), id = int(body.id, 0, 1e12), free = !!cfg.f_agent_price;
+  const mine = async i => await d.one('SELECT * FROM buildings WHERE id=? AND agent_id=?', i, a.id) || bad('not found', 404);
+  const say = async (k, v) => ctx.waitUntil((async () => tell(d, 0, await text(d, k, v), await text(d, k + '_b', v), origin))());
+  let m;
+  if ((m = op.match(/^m\/(\w+)$/))) return manage(d, await mine(int(body.building, 0, 1e12)), m[1], body, ctx, origin, null);
+  if (op === 'building') { // السعر من إعدادات الأدمن إلا إذا سمح يتغيّر
+    const name = str(body.name, 80) || bad('m_name'), months = int(body.months, 1, 24), f = [name, str(body.area, 60), phone(body.phone)];
+    if (id) { const b = await mine(id); await d.run('UPDATE buildings SET name=?,area=?,phone=?,months=?,price=? WHERE id=?', ...f, months, free ? money(body.price) : r2(b.price / b.months * months), id); }
+    else {
+      await limit(d, 'agb:' + a.id, 40, DAY);
+      const price = free ? money(body.price) : r2(cfg.def_price / cfg.def_months * months);
+      await d.run('INSERT INTO buildings(name,area,phone,price,months,code,manager_token,paid_until,created,agent_id) VALUES(?,?,?,?,?,?,?,?,?,?)', ...f, price, months, code(), rnd(18), now + cfg.trial_days * DAY, now, a.id);
+      await say('n_bld', { 'المندوب': a.name, 'البناية': name, 'المنطقة': f[1] });
+    }
+  } else if (op === 'pay') {
+    const b = await mine(id), months = int(body.months, 1, 24), amount = free ? money(body.amount) : r2(b.price / b.months * months);
+    await limit(d, 'pay:' + b.id, 1, 20000);
+    await doPay(d, b, amount, months, a);
+    await say('n_pay', { 'المندوب': a.name, 'البناية': b.name, 'المبلغ': amount });
+  } else if (op === 'newmanager') { await mine(id); await newManager(d, id); }
+  else if (op !== 'all') bad('not found', 404);
+  const sum = await d.one('SELECT COALESCE(SUM(CASE WHEN received=0 THEN amount-commission END),0) AS due, COALESCE(SUM(commission),0) AS com FROM payments WHERE agent_id=?', a.id);
+  return { me: { name: a.name, pct: a.pct }, due: r2(sum.due), com: r2(sum.com), vapid: (await vapid(d)).pub, cfg: { grace_days: cfg.grace_days, def_price: cfg.def_price, def_months: cfg.def_months, trial_days: cfg.trial_days, free },
+    buildings: await d.all(`SELECT ${BLDCOLS},${BLDCOUNT} FROM buildings b WHERE b.agent_id=? ORDER BY b.id DESC`, now - DAY, a.id),
+    payments: await d.all(PAYQ + ' WHERE p.agent_id=? ORDER BY p.id DESC LIMIT 100', a.id) };
+}
+async function stock(d, from, to) {
+  const rows = await d.all('SELECT a.id,a.name, COUNT(p.id) AS n, COALESCE(SUM(p.amount),0) AS gross, COALESCE(SUM(p.commission),0) AS com FROM agents a LEFT JOIN payments p ON p.agent_id=a.id AND p.created>=?1 AND p.created<?2 GROUP BY a.id ORDER BY a.id', from, to);
+  const got = Object.fromEntries((await d.all('SELECT agent_id AS id,SUM(amount-commission) AS s FROM payments WHERE agent_id IS NOT NULL AND received>0 AND received>=? AND received<? GROUP BY agent_id', from, to)).map(r => [r.id, r.s]));
+  const due = Object.fromEntries((await d.all('SELECT agent_id AS id,SUM(amount-commission) AS s FROM payments WHERE agent_id IS NOT NULL AND received=0 AND created<? GROUP BY agent_id', to)).map(r => [r.id, r.s]));
+  const direct = await d.one('SELECT COUNT(*) AS n, COALESCE(SUM(amount),0) AS s FROM payments WHERE agent_id IS NULL AND created>=? AND created<?', from, to);
+  const agents = rows.map(r => ({ id: r.id, name: r.name, n: r.n, gross: r2(r.gross), com: r2(r.com), got: r2(got[r.id] || 0), due: r2(due[r.id] || 0) })).filter(r => r.n || r.got || r.due);
+  const t = k => r2(agents.reduce((s, r) => s + r[k], 0));
+  return { from, to, agents, direct: r2(direct.s), directN: direct.n, gross: r2(t('gross') + direct.s), com: t('com'), cash: r2(t('got') + direct.s), due: t('due'),
+    blds: (await d.one('SELECT COUNT(*) AS n FROM buildings WHERE created>=? AND created<?', from, to)).n };
+}
+
 // ---------- لوحة الإدارة ----------
 async function admin(req, d, path, body, ip, ctx, origin) {
   const op = path.slice('/api/admin/'.length), now = Date.now();
@@ -287,11 +361,32 @@ async function admin(req, d, path, body, ip, ctx, origin) {
     else await d.run('INSERT INTO buildings(name,area,phone,notes,price,months,code,manager_token,paid_until,created) VALUES(?,?,?,?,?,?,?,?,?,?)', ...f, code(), rnd(18), now + int(body.trial, 0, 730) * DAY, now);
   } else if (op === 'toggle') { const b = await bld(); await d.run('UPDATE buildings SET active=? WHERE id=?', b.active ? 0 : 1, id); }
   else if (op === 'until') { await bld(); const t = Date.parse(str(body.date, 10) + 'T23:59:59Z'); if (!t) bad('err_any'); await d.run('UPDATE buildings SET paid_until=? WHERE id=?', t, id); }
-  else if (op === 'pay') {
-    const b = await bld(), mo = int(body.months, 1, 36), t = new Date(Math.max(now, b.paid_until)), day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + mo); t.setUTCDate(Math.min(day, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate()));
-    await d.batch([['INSERT INTO payments(building_id,amount,months,created) VALUES(?,?,?,?)', id, money(body.amount), mo, now], ['UPDATE buildings SET paid_until=?,active=1 WHERE id=?', t.getTime(), id]]);
-  } else if (op === 'newmanager') { await bld(); await d.batch([['UPDATE buildings SET manager_token=? WHERE id=?', rnd(18), id], ['DELETE FROM devices WHERE building_id=? AND manager=1 AND unit_id IS NULL', id], ['UPDATE devices SET manager=0 WHERE building_id=?', id]]); }
-  else if (op === 'delbuilding') { await bld(); await d.batch([...['units', 'devices', 'rings', 'notices', 'contacts', 'payments'].map(t => [`DELETE FROM ${t} WHERE building_id=?`, id]), ['DELETE FROM buildings WHERE id=?', id]]); }
+  else if (op === 'pay') await doPay(d, await bld(), money(body.amount), int(body.months, 1, 36), null);
+  else if (op === 'cancelpay') { // بس آخر دفعة للبناية، حتى يرجع التاريخ مضبوط
+    const p = await d.one('SELECT * FROM payments WHERE id=?', id) || bad('not found', 404);
+    if (await d.one('SELECT id FROM payments WHERE building_id=? AND id>?', p.building_id, id)) bad('notlast', 409);
+    await d.batch([['DELETE FROM payments WHERE id=?', id], ...(p.prev_until == null ? [] : [['UPDATE buildings SET paid_until=? WHERE id=?', p.prev_until, p.building_id]])]);
+  } else if (op === 'received') { // دفعة وحدة، أو كل اللي مع المندوب من اللي ظاهر قدام الأدمن
+    const l = body.agent ? await d.all('SELECT id,agent_id,amount-commission AS s FROM payments WHERE agent_id=? AND received=0 AND id<=?', int(body.agent, 0, 1e12), int(body.upto, 0, 1e12)) : await d.all('SELECT id,agent_id,amount-commission AS s FROM payments WHERE id=? AND agent_id IS NOT NULL', id);
+    if (!l.length) bad('not found', 404); const on = body.on ? 1 : 0;
+    if (body.agent) await d.run('UPDATE payments SET received=? WHERE agent_id=? AND received=0 AND id<=?', now, l[0].agent_id, int(body.upto, 0, 1e12)); else await d.run('UPDATE payments SET received=? WHERE id=?', on ? now : 0, id);
+    if (on || body.agent) ctx.waitUntil((async () => { const v = { 'المبلغ': r2(l.reduce((s, r) => s + r.s, 0)) }; await tell(d, l[0].agent_id, await text(d, 'n_got', v), await text(d, 'n_got_b', v), origin); })());
+  } else if (op === 'agent') {
+    const nm = str(body.name, 60) || bad('name'), ph = phone(body.phone), k = pkey(ph), pct = Math.min(100, money(body.pct)); if (k.length < 7) bad('badphone');
+    if (await d.one('SELECT id FROM agents WHERE pkey=? AND id<>?', k, id)) bad('dupphone', 409);
+    if (id) await d.run('UPDATE agents SET name=?,phone=?,pkey=?,pct=? WHERE id=?', nm, ph, k, pct, id); else await d.run('INSERT INTO agents(name,phone,pkey,pct,created) VALUES(?,?,?,?,?)', nm, ph, k, pct, now);
+  } else if (op === 'agentlink') { const t = rnd(18); const r = await d.run('UPDATE agents SET setup_hash=?,setup_until=? WHERE id=? AND active=1', await sha(t), now + 7 * DAY, id); if (!r.meta.changes) bad('not found', 404); return { link: origin + '/agent#s=' + t }; }
+  else if (op === 'agenttoggle') await d.batch([['UPDATE agents SET active=1-active,setup_hash=NULL WHERE id=?', id], ['DELETE FROM agent_sessions WHERE agent_id=?', id], ['DELETE FROM push_subs WHERE agent_id=? AND agent_id>0', id]]);
+  else if (op === 'assign') { await bld(); const g = int(body.agent, 0, 1e12); if (g && !(await d.one('SELECT id FROM agents WHERE id=?', g))) bad('not found', 404); await d.run('UPDATE buildings SET agent_id=? WHERE id=?', g || null, id); }
+  else if (op === 'push') { await saveSub(d, 0, body.sub); return { ok: 1 }; }
+  else if (op === 'pushtest') { await tell(d, 0, await text(d, 'app_name'), await text(d, 'p_test_b'), origin); return { ok: 1 }; }
+  else if (op === 'stock') {
+    const last = await d.one('SELECT to_ts FROM stocktakes ORDER BY id DESC LIMIT 1'), from = body.from ? int(body.from, 0, now) : last ? last.to_ts : 0, to = body.to ? int(body.to, from, now) : now, s = await stock(d, from, to);
+    if (body.save) await d.run('INSERT INTO stocktakes(from_ts,to_ts,data,note,created) VALUES(?,?,?,?,?)', from, to, JSON.stringify(s), str(body.note, 300), now);
+    return { stock: s, saved: (await d.all('SELECT * FROM stocktakes ORDER BY id DESC LIMIT 60')).map(r => ({ id: r.id, note: r.note, created: r.created, ...JSON.parse(r.data) })) };
+  } else if (op === 'delstock') { await d.run('DELETE FROM stocktakes WHERE id=?', id); return { ok: 1 }; }
+  else if (op === 'newmanager') { await bld(); await newManager(d, id); }
+  else if (op === 'delbuilding') { await bld(); await d.batch([...['units', 'devices', 'rings', 'notices', 'contacts'].map(t => [`DELETE FROM ${t} WHERE building_id=?`, id]), ['DELETE FROM buildings WHERE id=?', id]]); }
   else if (op === 'ad') {
     const f = [str(body.title, 80) || bad('name'), str(body.body, 200), phone(body.phone), str(body.area, 60), body.active ? 1 : 0];
     if (id) await d.run('UPDATE ads SET title=?,body=?,phone=?,area=?,active=? WHERE id=?', ...f, id); else await d.run('INSERT INTO ads(title,body,phone,area,active) VALUES(?,?,?,?,?)', ...f);
@@ -303,17 +398,19 @@ async function admin(req, d, path, body, ip, ctx, origin) {
     if (body.reset) await d.run('DELETE FROM texts WHERE key=?', k); else await d.run('INSERT INTO texts(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, str(body.value, 1000));
     return { ok: 1 };
   } else if (op === 'settings') {
-    const lim = { ring_seconds: [15, 90], photo_hours: [1, 24], grace_days: [0, 60], def_price: [0, 1e5], def_months: [1, 24], trial_days: [0, 730] };
+    const lim = { ring_seconds: [15, 90], photo_hours: [1, 24], grace_days: [0, 60], def_price: [0, 1e5], def_months: [1, 24], trial_days: [0, 730], agent_pct: [0, 100] };
     for (const k in DEFAULTS) if (k in body) await setKey(d, 'cfg_' + k, String(k === 'whatsapp' ? phone(body[k]) : k === 'def_price' ? money(body[k]) : lim[k] ? int(body[k], ...lim[k]) : body[k] ? 1 : 0));
   } else if (op !== 'all') bad('not found', 404);
   return { cfg: await settings(d), texts: Object.fromEntries((await d.all('SELECT key,value FROM texts')).map(r => [r.key, r.value])),
-    buildings: await d.all('SELECT b.*,(SELECT COUNT(*) FROM units u WHERE u.building_id=b.id) AS units,(SELECT COUNT(*) FROM devices x WHERE x.building_id=b.id AND x.approved=1) AS devices,(SELECT COUNT(*) FROM rings r WHERE r.building_id=b.id AND r.created>?) AS rings FROM buildings b ORDER BY b.id DESC', now - DAY),
+    buildings: await d.all('SELECT b.*,' + BLDCOUNT + ' FROM buildings b ORDER BY b.id DESC', now - DAY),
     ads: await d.all('SELECT * FROM ads ORDER BY id DESC'), contacts: await d.all('SELECT * FROM contacts WHERE building_id IS NULL ORDER BY id DESC'),
-    payments: await d.all('SELECT p.*,b.name FROM payments p JOIN buildings b ON b.id=p.building_id ORDER BY p.id DESC LIMIT 100'),
-    month: (await d.one('SELECT COALESCE(SUM(amount),0) AS s FROM payments WHERE created>?', now - 30 * DAY)).s };
+    payments: await d.all(PAYQ + ' ORDER BY p.id DESC LIMIT 200'),
+    month: (await d.one('SELECT COALESCE(SUM(amount-commission),0) AS s FROM payments WHERE created>?', now - 30 * DAY)).s,
+    vapid: (await vapid(d)).pub, agents: (await d.all('SELECT a.id,a.name,a.phone,a.pct,a.active,a.created,a.pass IS NOT NULL AS joined,(SELECT COUNT(*) FROM buildings b WHERE b.agent_id=a.id) AS blds,(SELECT COALESCE(SUM(amount-commission),0) FROM payments p WHERE p.agent_id=a.id AND p.received=0) AS due,(SELECT COALESCE(SUM(commission),0) FROM payments p WHERE p.agent_id=a.id) AS com FROM agents a ORDER BY a.active DESC,a.id DESC')).map(a => ({ ...a, due: r2(a.due), com: r2(a.com) })),
+    open: await d.all(PAYQ + ' WHERE p.agent_id IS NOT NULL AND p.received=0 ORDER BY p.id DESC LIMIT 500') };
 }
 
-const PAGES = [[/^\/$/, '/index.html'], [/^\/b\/[a-z0-9]{8}$/, '/visitor.html'], [/^\/app$/, '/app.html'], [/^\/admin$/, '/admin.html']];
+const PAGES = [[/^\/$/, '/index.html'], [/^\/b\/[a-z0-9]{8}$/, '/visitor.html'], [/^\/app$/, '/app.html'], [/^\/admin$/, '/admin.html'], [/^\/agent$/, '/agent.html']];
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname, d = db(env);
@@ -322,12 +419,12 @@ export default {
       if (page) {
         const r = await env.ASSETS.fetch(new Request(url.origin + page[1])), h = new Headers(r.headers);
         h.set('content-security-policy', CSP); h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer'); h.set('cache-control', 'no-cache'); h.set('permissions-policy', 'geolocation=(), microphone=()');
-        if (path === '/admin') h.set('x-robots-tag', 'noindex');
+        if (path === '/admin' || path === '/agent') h.set('x-robots-tag', 'noindex');
         return new Response(r.body, { status: r.status, headers: h });
       }
       if (path === '/manifest.webmanifest') {
-        const h = url.searchParams.get('h'), nm = await text(d, 'app_name');
-        return new Response(JSON.stringify({ id: '/app', name: nm, short_name: nm, lang: 'ar', dir: 'rtl', start_url: '/app' + (h && /^[\w-]{20,60}$/.test(h) ? '?h=' + h : ''), scope: '/', display: 'standalone', background_color: '#0f2563', theme_color: '#12397f',
+        const h = url.searchParams.get('h'), pg = ['admin', 'agent'].includes(url.searchParams.get('p')) ? '/' + url.searchParams.get('p') : '/app', nm = await text(d, { '/admin': 'pwa_admin', '/agent': 'pwa_agent' }[pg] || 'app_name');
+        return new Response(JSON.stringify({ id: pg, name: nm, short_name: nm, lang: 'ar', dir: 'rtl', start_url: pg + (h && /^[\w-]{20,60}$/.test(h) ? '?h=' + h : ''), scope: pg, display: 'standalone', background_color: '#0f2563', theme_color: '#12397f',
           icons: [{ src: '/app-icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/app-icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/app-icon-mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
       }
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(req);
@@ -340,6 +437,7 @@ export default {
       if (path === '/api/texts') out = { texts: Object.fromEntries((await d.all('SELECT key,value FROM texts')).map(r => [r.key, r.value])), whatsapp: (await settings(d)).whatsapp };
       else if (path.startsWith('/api/v/')) out = await visitor(req, d, path, body, ip, ctx, url.origin);
       else if (path.startsWith('/api/a/')) out = await resident(req, d, path, body, ip, ctx, url.origin);
+      else if (path.startsWith('/api/g/') && post) out = await agent(req, d, path, body, ip, ctx, url.origin);
       else if (path.startsWith('/api/admin/') && post) out = await admin(req, d, path, body, ip, ctx, url.origin);
       else bad('not found', 404);
       return out instanceof Response ? out : json(out);
@@ -350,6 +448,6 @@ export default {
   },
   async scheduled(_e, env) {
     const d = db(env), cfg = await settings(d), now = Date.now();
-    await d.batch([['UPDATE rings SET photo=NULL WHERE photo IS NOT NULL AND created<?', now - cfg.photo_hours * 3600000], ['DELETE FROM rings WHERE created<?', now - DAY], ['DELETE FROM hits WHERE reset<?', now], ['DELETE FROM admin_sessions WHERE expires<?', now]]);
+    await d.batch([['UPDATE rings SET photo=NULL WHERE photo IS NOT NULL AND created<?', now - cfg.photo_hours * 3600000], ['DELETE FROM rings WHERE created<?', now - DAY], ['DELETE FROM hits WHERE reset<?', now], ['DELETE FROM admin_sessions WHERE expires<?', now], ['DELETE FROM agent_sessions WHERE expires<?', now]]);
   },
 };
