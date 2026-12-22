@@ -25,6 +25,16 @@ const credit = '<p class="credit"><a href="https://wamdah.ca" target="_blank" re
 const A = {};
 document.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = A[b.dataset.a]; if (!f) return; e.preventDefault(); b.disabled = true; try { await f(b.dataset, b); } catch (x) { console.error(x); toast(errText(x), 1); } finally { b.disabled = false; } });
 document.addEventListener('submit', async e => { const f = e.target.closest('form[data-f]'); if (!f) return; e.preventDefault(); const b = $('button:not([type=button])', f); if (b) b.disabled = true; const v = Object.fromEntries(new FormData(f)); $$('input[type=checkbox]', f).forEach(c => v[c.name] = c.checked ? 1 : 0); try { await A[f.dataset.f](v, f); } catch (x) { console.error(x); toast(errText(x), 1); } finally { if (b) b.disabled = false; } });
+// ---- تثبيت التطبيق: كبسة وحدة، والمتصفح بيعرف الجهاز. إذا المتصفح ما بيسمح بالكبسة، منعرض خطوات هالجهاز بالذات ----
+const UA = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), standalone = matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
+let deferred; addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; }); addEventListener('appinstalled', () => { deferred = null; $$('.inst').forEach(x => x.remove()); toast(t('i_done')); });
+const instHelp = () => /FBAN|FBAV|Instagram|; wv\)/.test(UA) ? ['i_inapp'] : ios ? ['a_ios1', 'a_ios2'] : /Android/.test(UA) ? ['i_and1', 'i_and2'] : /Firefox/.test(UA) ? ['i_ff'] : /Macintosh/.test(UA) && !/Chrome|Edg/.test(UA) ? ['i_mac1', 'i_mac2'] : ['i_pc1', 'i_pc2'];
+const instCard = () => standalone ? '' : `<div class="card inst"><button class="full sec" data-a="inst">${h('a_install')}</button><div class="ih"></div></div>`;
+A.inst = async (d, b) => {
+  for (let i = 0; !deferred && !ios && i < 15; i++) await new Promise(r => setTimeout(r, 100));
+  if (deferred) { const e = deferred; deferred = null; e.prompt(); await e.userChoice; return; }
+  b.nextElementSibling.innerHTML = `<ol style="margin-top:12px">${instHelp().map(k => `<li>${h(k)}</li>`).join('')}</ol><p class="mut" style="margin:0">${h('i_already')}</p>`;
+};
 function poster(name, url) {
   const c = document.createElement('canvas'); c.width = 1240; c.height = 1754; const g = c.getContext('2d'), F = '"Segoe UI","Noto Sans Arabic",Tahoma,system-ui,sans-serif';
   const bg = g.createLinearGradient(1240, 0, 0, 1754); bg.addColorStop(0, '#0d86c2'); bg.addColorStop(.5, '#12397f'); bg.addColorStop(1, '#141c54'); g.fillStyle = bg; g.fillRect(0, 0, 1240, 1754);

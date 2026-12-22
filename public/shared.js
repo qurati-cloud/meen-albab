@@ -17,12 +17,10 @@ window.manageCall = async (op, b = {}) => { man = await api(BASE + 'm/' + op, { 
 const mgrLink = () => location.origin + '/app#m=' + B().manager_token; A.cMgr = () => copyText(mgrLink()); A.wMgr = () => openWa(B().phone, t('w_manager', { 'البناية': B().name, 'الرابط': mgrLink() }));
 A.nMgr = async () => { if (!confirm(t('mgr_newq'))) return; await call('newmanager', { id: open }); man = await api(BASE + 'm/list', { building: open }); draw(); toast(t('saved')); };
 A.wReceipt = () => { const p = X.payments.find(p => p.building_id === open); if (!p) return toast(t('g_nopay'), 1); openWa(B().phone, t('w_receipt', { 'البناية': B().name, 'المبلغ': p.amount, 'المدة': pName(p.months), 'تاريخ': dt(B().paid_until) })); }; A.wRemind = () => openWa(B().phone, t('w_remind', { 'البناية': B().name, 'تاريخ': dt(B().paid_until) }));
-const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; let deferred; addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (X && !open && !document.activeElement?.matches('input,textarea,select')) draw(); });
-const instCard = () => deferred ? `<button class="full sec" style="margin-bottom:12px" data-a="inst">${h('a_install')}</button>` : '';
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const pushCard = why => (canPush && (Notification.permission !== 'granted' || !store.get('mb_p_' + BASE)) ? `<div class="card live"><h3>${h('a_push_t')}</h3><p class="mut">${esc(why)}</p><button class="full" data-a="pushOn">${h('a_push_btn')}</button></div>` : '');
 async function pushSub() { const reg = await navigator.serviceWorker.ready; let s = await reg.pushManager.getSubscription(); s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(X.vapid.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) }); await api(BASE + 'push', { sub: s.toJSON() }); store.set('mb_p_' + BASE, 1); }
 A.pushOn = async () => { if (await Notification.requestPermission() !== 'granted') return toast(t('a_push_denied'), 1); await pushSub(); draw(); toast(t('a_push_ok')); };
-A.inst = async () => { deferred.prompt(); await deferred.userChoice; deferred = null; draw(); };
 const keepPush = () => { if (canPush && Notification.permission === 'granted' && store.get('mb_p_' + BASE)) pushSub().catch(console.error); };
 // إشعار وصل والصفحة مفتوحة: منحدّث الأرقام إذا ما في كتابة أو تفاصيل مفتوحة
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data.t === 'money' && TOKEN && X && !open && !document.activeElement?.matches('input,textarea,select')) go().catch(console.error); });

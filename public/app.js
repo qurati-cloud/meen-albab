@@ -1,8 +1,5 @@
-const app = $('#app'); let S, tab = 'rings', rings = [], off = 0, info, man, fam, invite, sig = '', deferred, photos = {};
-const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const app = $('#app'); let S, tab = 'rings', rings = [], off = 0, info, man, fam, invite, sig = '', photos = {};
 const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (S) draw(); });
 const head = (a, b) => `<header class="top"><img src="/app-icon-192.png" alt=""><div><h1>${esc(a)}</h1><p class="mut">${esc(b)}</p></div></header>`;
 const ulink = u => location.origin + '/app#u=' + u;
 // ---- النغمات ----
@@ -22,7 +19,7 @@ async function start() {
   invite = readLink(location.hash); TOKEN = store.get('mb_t'); const ho = new URLSearchParams(location.search).get('h');
   if (!TOKEN && ho) { try { setTok((await api('a/handoff', { handoff: ho })).token); } catch {} }
   if (TOKEN && !invite) return boot();
-  if (!invite) { app.innerHTML = head(t('app_name'), t('app_tag')) + `<main><div class="card"><p>${h('a_nolink')}</p><form data-f="paste"><label>${h('a_nolink_field')}<input name="link" dir="ltr" required></label><button class="full">${h('a_open')}</button></form></div>${credit}</main>`; return; }
+  if (!invite) { app.innerHTML = head(t('app_name'), t('app_tag')) + `<main><div class="card"><p>${h('a_nolink')}</p><form data-f="paste"><label>${h('a_nolink_field')}<input name="link" dir="ltr" required></label><button class="full">${h('a_open')}</button></form></div>${ios ? '' : instCard()}${credit}</main>`; return; }
   try { const i = await api('a/invite', invite);
     if (i.same || i.merge || (i.known && confirm(t('a_switch', { 'المكان': [i.unit, i.building].filter(Boolean).join('، ') })))) return await A.join({});
     if (i.known) { history.replaceState(null, '', '/app'); return boot(); } app.innerHTML = head(t('app_name'), i.building) + `<main><div class="card"><h3>${invite.type === 'm' ? h('a_welcome_m', { 'البناية': i.building }) : h('a_welcome', { 'الشقة': i.unit, 'البناية': i.building })}</h3><form data-f="join"><label>${h('a_yourname')}<input name="name" maxlength="40" required autocomplete="name"></label><button class="full">${h('a_join')}</button></form></div>${credit}</main>`; }
@@ -44,13 +41,12 @@ navigator.serviceWorker?.addEventListener('message', async e => { if (!S?.approv
 document.addEventListener('visibilitychange', async () => { if (document.hidden) stopRing(); else if (S?.unit) try { await getRings(); tick(); } catch {} });
 async function subscribe() { const reg = await navigator.serviceWorker.ready; let s = await reg.pushManager.getSubscription(); if (!s) { const k = Uint8Array.from(atob(S.vapid.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }); } await api('a/push', { sub: s.toJSON() }); S.hasPush = true; }
 A.push = async () => { const p = await Notification.requestPermission(); if (p !== 'granted') return toast(t('a_push_denied'), 1); await subscribe(); toast(t('a_push_ok')); draw(); };
-A.install = async () => { deferred.prompt(); await deferred.userChoice; deferred = null; draw(); };
 A.test = async () => { play(); if (canPush && Notification.permission === 'granted') await api('a/test', {}); };
 // ---- الشاشات ----
 function setup() {
   let o = ''; if (ios && !standalone) o += `<div class="card"><h3>${h('a_ios_t')}</h3><ol><li>${h('a_ios1')}</li><li>${h('a_ios2')}</li><li>${h('a_ios3')}</li></ol></div>`;
   else if (canPush && Notification.permission !== 'granted') o += `<div class="card"><h3>${h('a_push_t')}</h3><p class="mut">${h(Notification.permission === 'denied' ? 'a_push_denied' : 'a_push_b')}</p>${Notification.permission === 'denied' ? '' : `<button class="full" data-a="push">${h('a_push_btn')}</button>`}</div>`;
-  if (deferred) o += `<div class="card"><button class="full sec" data-a="install">${h('a_install')}</button></div>`; return o;
+  return (ios ? '' : instCard()) + o;
 }
 function draw() {
   const top = head(S.unit ? S.unit.label : S.building, S.unit ? S.building : t('app_name'));
