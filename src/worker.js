@@ -503,9 +503,10 @@ export default {
       const page = PAGES.find(p => p[0].test(path));
       if (page) {
         const r = await env.ASSETS.fetch(new Request(url.origin + page[1])), h = new Headers(r.headers);
-        h.set('content-security-policy', CSP); h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer'); h.set('cache-control', 'no-cache'); h.set('permissions-policy', 'geolocation=(), microphone=()');
+        h.set('content-security-policy', CSP); h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'no-referrer'); h.set('cache-control', 'no-cache'); ['etag', 'last-modified', 'content-length'].forEach(k => h.delete(k)); h.set('permissions-policy', 'geolocation=(), microphone=()');
         if (path === '/admin' || path === '/agent') h.set('x-robots-tag', 'noindex');
-        return new Response(r.body, { status: r.status, headers: h });
+        const ver = String(env.VER?.id || 'dev').slice(0, 8), html = (await r.text()).replace(/(src|href)="(\/[\w-]+\.(?:js|css))"/g, `$1="$2?v=${ver}"`);
+        return new Response(html, { status: r.status, headers: h });
       }
       if (path === '/manifest.webmanifest') {
         const h = url.searchParams.get('h'), pg = ['admin', 'agent'].includes(url.searchParams.get('p')) ? '/' + url.searchParams.get('p') : '/app', nm = await text(d, { '/admin': 'pwa_admin', '/agent': 'pwa_agent' }[pg] || 'app_name'), ic = { '/admin': 'admin', '/agent': 'team' }[pg] || 'app', full = pg === '/app' ? nm : nm + ' · ' + await text(d, 'app_name');

@@ -49,6 +49,8 @@ let P = await call('admin/until', { id: b.id, date: '2030-01-31' }, adm); P = aw
 await call('admin/until', { id: b.id, date: '2020-01-01' }, adm); assert.equal((await call('v/' + b.code)).error, 'v_stopped'); await call('admin/pay', { id: b.id, amount: 5, months: 1 }, adm); assert.equal((await call('v/' + b.code)).s, 200); await call('admin/toggle', { id: b.id }, adm); assert.equal((await call('v/' + b.code)).s, 403); await call('admin/toggle', { id: b.id }, adm);
 // ثلاثة تطبيقات منفصلة عالتلفون
 for (const [q, id, n, ic] of [['', '/app', 'مين عالباب؟', 'app'], ['?p=admin', '/admin', 'Admin', 'admin'], ['?p=agent', '/agent', 'الفريق', 'team']]) { const M = await (await worker.fetch(new Request('https://x.test/manifest.webmanifest' + q), env, {})).json(); assert.deepEqual([M.id, M.start_url, M.scope, M.short_name], [id, id, id, n]); for (const i of M.icons) { assert(i.src.startsWith('/' + ic + '-')); assert.equal((await env.ASSETS.fetch(new Request('https://x.test' + i.src))).status, 200); } }
+// كل ملف إله رقم نسخة
+{ const H = await (await worker.fetch(new Request('https://x.test/admin'), { ...env, VER: { id: 'abcdef123456' } }, {})).text(); assert.equal((H.match(/\.(js|css)\?v=abcdef12"/g) || []).length, (H.match(/\.(js|css)["?]/g) || []).length); assert(H.includes('/texts.js?v=abcdef12')); }
 // المندوبين
 { const near = (a, b) => assert(Math.abs(a - b) < .001, a + '!=' + b); ip = '9.9.9.9';
 await call('admin/push', { sub }, adm); let A = await call('admin/agent', { name: 'كريم', phone: '+961 71 111 222', pct: 20 }, adm); const k = A.agents[0]; assert.equal((await call('admin/agent', { name: 'x', phone: '71111222' }, adm)).error, 'dupphone');

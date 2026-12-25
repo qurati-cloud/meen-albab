@@ -15,6 +15,10 @@ binding = "DB"
 database_name = "meen-albab"
 database_id = "5721f331-e931-4874-a2a5-b28db39b15f8"
 
+# رقم النسخة بينضاف لروابط الملفات، حتى المتصفح ما يستعمل ملف قديم بعد أي تحديث
+[version_metadata]
+binding = "VER"
+
 [triggers]
 crons = ["17 * * * *"]
 
