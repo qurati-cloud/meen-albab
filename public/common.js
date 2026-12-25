@@ -14,7 +14,9 @@ async function api(path, body, raw) {
 async function loadTexts() { try { const r = await api('texts'); Object.assign(TX, r.texts); WHATSAPP = r.whatsapp; } catch {} document.title = t('app_name'); const s = document.createElement('style'); s.textContent = '.prv::after{content:' + JSON.stringify(t('pr_link')) + '}'; document.head.append(s); }
 const errText = e => e.status === 429 ? t(window.SLOW || 'v_slow') : t(e.message) || (window.ERRS || {})[e.message] || t('err_any');
 let toastT; function toast(m, isBad) { let e = $('#toast'); if (!e) { e = document.createElement('div'); e.id = 'toast'; e.setAttribute('role', 'status'); document.body.append(e); } e.textContent = m; e.className = isBad ? 'on bad' : 'on'; clearTimeout(toastT); toastT = setTimeout(() => e.className = '', 3200); }
-const wa = (p, m) => 'https://wa.me/' + String(p || '').replace(/\D/g, '') + '?text=' + encodeURIComponent(m);
+// رقم لبناني بلا رمز البلد: منزيد 961
+const intl = p => { let d = String(p || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)); const plus = /^\s*(\+|00)/.test(d); d = d.replace(/\D/g, '').replace(/^00/, ''); if (plus || !d) return d; if (/^0\d{7}$/.test(d)) return '961' + d.slice(1); return /^(3\d{6}|[78]\d{7})$/.test(d) ? '961' + d : d; };
+const wa = (p, m) => 'https://wa.me/' + intl(p) + '?text=' + encodeURIComponent(m);
 const openWa = (p, m) => window.open(wa(p, m), '_blank', 'noopener');
 async function copyText(s) { try { await navigator.clipboard.writeText(s); } catch { const a = document.createElement('textarea'); a.value = s; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } toast(t('copied')); }
 const dt = ms => new Intl.DateTimeFormat('ar-LB-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(ms);
@@ -35,17 +37,3 @@ A.inst = async (d, b) => {
   if (deferred) { const e = deferred; deferred = null; e.prompt(); await e.userChoice; return; }
   b.nextElementSibling.innerHTML = `<ol style="margin-top:12px">${instHelp().map(k => `<li>${h(k)}</li>`).join('')}</ol><p class="mut" style="margin:0">${h('i_already')}</p>`;
 };
-function poster(name, url) {
-  const c = document.createElement('canvas'); c.width = 1240; c.height = 1754; const g = c.getContext('2d'), F = '"Segoe UI","Noto Sans Arabic",Tahoma,system-ui,sans-serif';
-  const bg = g.createLinearGradient(1240, 0, 0, 1754); bg.addColorStop(0, '#0d86c2'); bg.addColorStop(.5, '#12397f'); bg.addColorStop(1, '#141c54'); g.fillStyle = bg; g.fillRect(0, 0, 1240, 1754);
-  g.direction = 'rtl'; g.textAlign = 'center'; g.fillStyle = '#fff';
-  const line = (s, y, px, w, max = 1080) => { g.font = `${w} ${px}px ${F}`; while (g.measureText(s).width > max && px > 24) { px -= 3; g.font = `${w} ${px}px ${F}`; } g.fillText(s, 620, y); };
-  line(t('q_title'), 200, 130, 800); line(name, 310, 60, 600);
-  g.beginPath(); g.roundRect(200, 380, 840, 840, 48); g.fill();
-  const m = qrMatrix(url), n = m.length, s = Math.floor(720 / n), o = 620 - s * n / 2, y0 = 800 - s * n / 2; g.fillStyle = '#101a44'; m.forEach((r, y) => r.forEach((v, x) => v && g.fillRect(o + x * s, y0 + y * s, s, s)));
-  g.fillStyle = '#ffd27a'; line(t('q_big'), 1370, 76, 800); g.fillStyle = '#fff';
-  g.font = `500 44px ${F}`; const words = t('q_small').split(' '); let l = '', y = 1460; for (const w of words) { if (g.measureText(l + ' ' + w).width > 1040) { g.fillText(l, 620, y); y += 62; l = w; } else l = l ? l + ' ' + w : w; } g.fillText(l, 620, y);
-  g.globalAlpha = .75; g.direction = 'ltr'; line('Developed by wamdah.ca', 1700, 32, 500); return c;
-}
-A.posterSave = d => { const a = document.createElement('a'); a.href = poster(d.name, d.url).toDataURL('image/png'); a.download = 'meen-albab.png'; a.click(); };
-A.posterPrint = d => { let i = $('#print'); if (!i) { i = new Image(); i.id = 'print'; i.alt = ''; document.body.append(i); } i.onload = () => window.print(); i.src = poster(d.name, d.url).toDataURL('image/png'); };
