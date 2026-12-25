@@ -13,7 +13,7 @@ async function posterSide(back, s, code, name) {
   if (!back) {
     const g = x.createLinearGradient(210, 0, 0, 80); g.addColorStop(0, '#0d86c2'); g.addColorStop(.55, '#12397f'); g.addColorStop(1, NAVY); x.fillStyle = g; x.fillRect(0, 0, 210, 72);
     x.drawImage(await pimg('/app-icon-512.png'), 150, 12, 48, 48); tx(t('o_title'), 144, 29, 27, 132, { col: '#fff', al: 'right' }); tx(t('o_sub'), 144, 52, 10.5, 132, { col: '#fff', al: 'right', ...TJ });
-    tx(t('o_big'), 105, 84, 14, 186); box(PQ.x - 2, PQ.y - 2, PQ.w + 4, PQ.w + 4, 7, '#f5b942'); box(PQ.x, PQ.y, PQ.w, PQ.w, 5, '#fff');
+    tx(t('o_big'), 105, 84.5, 12.3, 170); box(PQ.x - 2, PQ.y - 2, PQ.w + 4, PQ.w + 4, 7, '#f5b942'); box(PQ.x, PQ.y, PQ.w, PQ.w, 5, '#fff');
     if (code) { x.fillStyle = '#000'; for (const [a, b, w, hh] of modules(location.origin + '/b/' + code)) x.fillRect(a, b, w, hh); }
     let y = 230; for (const k of ['o_1', 'o_2', 'o_3']) { const v = t(k); if (!v) continue; x.font = '700 9px Tajawal, "Noto Sans Arabic", Tahoma, sans-serif'; const w = Math.min(x.measureText(v).width, 160); tx(v, 105 - 5, y, 9, 160, TJ); x.fillStyle = '#187a4b'; x.beginPath(); x.arc(105 - 5 + w / 2 + 8, y - .4, 3.4, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 1; x.beginPath(); const q = 105 - 5 + w / 2 + 8; x.moveTo(q - 1.6, y - .4); x.lineTo(q - .4, y + .8); x.lineTo(q + 1.7, y - 1.7); x.stroke(); y += 12.5; }
     if (name) tx(name, 105, 269.5, 11, 180); else if (t('o_name')) { const w = tx(t('o_name') + ':', 188, 270, 9, 40, { al: 'right', ...TJ }); x.strokeStyle = '#8b97b8'; x.lineWidth = .4; x.setLineDash([1, 1.2]); x.beginPath(); x.moveTo(188 - w - 4, 273); x.lineTo(22, 273); x.stroke(); x.setLineDash([]); }
