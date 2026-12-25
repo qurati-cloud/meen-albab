@@ -495,7 +495,7 @@ async function renewals(d, now, origin) {
     if (b.self) await pushTo(d, await d.all('SELECT * FROM devices WHERE building_id=? AND manager=1', b.id), { t: 'info', title: await text(d, k, { 'البناية': b.name }), body: await text(d, 'n_renew_self') }, origin);
     else for (const who of new Set([0, b.agent_id || 0])) await tell(d, who, await text(d, k, { 'البناية': b.name }), await text(d, 'n_renew_b'), origin);
 }
-const PAGES = [[/^\/$/, '/index.html'], [/^\/b\/[a-z0-9]{8}$/, '/visitor.html'], [/^\/app$/, '/app.html'], [/^\/admin$/, '/admin.html'], [/^\/agent$/, '/agent.html'], [/^\/privacy$/, '/privacy.html']];
+const PAGES = [[/^\/$/, '/index.html'], [/^\/b\/[a-z0-9]{8}$/, '/visitor.html'], [/^\/app$/, '/app.html'], [/^\/admin$/, '/admin.html'], [/^\/agent$/, '/agent.html'], [/^\/privacy$/, '/privacy.html'], [/^\/sheet$/, '/sheet.html']];
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname, d = db(env);

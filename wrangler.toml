@@ -8,7 +8,7 @@ routes = [{ pattern = "bab.wamdah.ca", custom_domain = true }]
 directory = "./public"
 binding = "ASSETS"
 html_handling = "none"
-run_worker_first = ["/", "/api/*", "/b/*", "/app", "/admin", "/agent", "/privacy", "/manifest.webmanifest"]
+run_worker_first = ["/", "/api/*", "/b/*", "/app", "/admin", "/agent", "/privacy", "/sheet", "/manifest.webmanifest"]
 
 [[d1_databases]]
 binding = "DB"
