@@ -3,7 +3,7 @@ const WA = 'M12 2.2a9.8 9.8 0 0 0-8.4 14.8L2.2 21.8l4.9-1.3A9.8 9.8 0 1 0 12 2.2
 const PQ = { x: 41, y: 108, w: 128, p: 9.5 }, NAVY = '#14235c', pics = {}, pimg = async u => pics[u] ||= await (async () => { const i = new Image(); i.src = u; await i.decode(); return i; })();
 async function posterFonts() {
   if (!$('#pf')) { const l = document.createElement('link'); l.id = 'pf'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Changa:wght@600;700&family=Tajawal:wght@500;700&display=swap'; await new Promise(r => { l.onload = l.onerror = r; setTimeout(r, 6000); document.head.append(l); }); }
-  await Promise.all(['700 20px Changa', '500 20px Tajawal', '700 20px Tajawal'].map(f => document.fonts.load(f, 'صوّر'))).catch(() => {});
+  await Promise.all(['700 20px Changa', '500 20px Tajawal', '700 20px Tajawal'].map(f => document.fonts.load(f, 'صوّر developed 0123'))).catch(() => {});
 }
 // مربّعات الكود بالمليمتر، كل صف منجمّع
 function modules(url) { const m = qrMatrix(url), n = m.length, q = (PQ.w - 2 * PQ.p) / n, o = []; m.forEach((r, y) => { for (let i = 0; i < n; i++) if (r[i]) { let j = i; while (r[j + 1]) j++; o.push([PQ.x + PQ.p + i * q, PQ.y + PQ.p + y * q, (j - i + 1) * q, q + .03]); i = j; } }); return o; }
