@@ -29,7 +29,7 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
 document.addEventListener('submit', async e => { const f = e.target.closest('form[data-f]'); if (!f) return; e.preventDefault(); const b = $('button:not([type=button])', f); if (b) b.disabled = true; const v = Object.fromEntries(new FormData(f)); $$('input[type=checkbox]', f).forEach(c => v[c.name] = c.checked ? 1 : 0); try { await A[f.dataset.f](v, f); } catch (x) { console.error(x); toast(errText(x), 1); } finally { if (b) b.disabled = false; } });
 // ---- تثبيت التطبيق: كبسة وحدة، والمتصفح بيعرف الجهاز. إذا المتصفح ما بيسمح بالكبسة، منعرض خطوات هالجهاز بالذات ----
 const UA = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), standalone = matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
-let deferred; addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; }); addEventListener('appinstalled', () => { deferred = null; $$('.inst').forEach(x => x.remove()); toast(t('i_done')); });
+let deferred; addEventListener('beforeinstallprompt', e => { deferred = e; }); addEventListener('appinstalled', () => { deferred = null; $$('.inst').forEach(x => x.remove()); toast(t('i_done')); });
 const instHelp = () => /FBAN|FBAV|Instagram|; wv\)/.test(UA) ? ['i_inapp'] : ios ? ['a_ios1', 'a_ios2'] : /Android/.test(UA) ? ['i_and1', 'i_and2'] : /Firefox/.test(UA) ? ['i_ff'] : /Macintosh/.test(UA) && !/Chrome|Edg/.test(UA) ? ['i_mac1', 'i_mac2'] : ['i_pc1', 'i_pc2'];
 const instCard = () => standalone ? '' : `<div class="card inst"><button class="full sec" data-a="inst">${h('a_install')}</button><div class="ih"></div></div>`;
 A.inst = async (d, b) => {
